@@ -233,3 +233,45 @@ test('compiled recovery retains explicitly committed canon but does not promote 
   expect(unexpected).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('compiled app exports a near-limit workspace without whitespace breaking import preview', async ({page,context}) => {
+  const key='nexusscribe.demo.v1', limit=2*1024*1024;
+  const blocked=[];
+  await context.route('**/*', route => {
+    const url=new URL(route.request().url());
+    if ([source,destination].includes(url.origin) && !url.pathname.startsWith('/api/')) return route.continue();
+    blocked.push(url.href);
+    return route.abort();
+  });
+  await page.goto('/');
+  await createStory(page);
+  const saved=await page.evaluate(([key,limit])=>{
+    const workspace=JSON.parse(localStorage.getItem(key));
+    const original=JSON.stringify(workspace);
+    const count=Math.floor((limit-new TextEncoder().encode(original).length-256)/3);
+    workspace.editing.ch1='潮'.repeat(count);
+    const compact=JSON.stringify(workspace);
+    localStorage.setItem(key,compact);
+    return {count,prettyBytes:new TextEncoder().encode(JSON.stringify(workspace,null,2)).length};
+  },[key,limit]);
+  expect(saved.prettyBytes).toBeGreaterThan(limit);
+  await page.reload();
+  const editor=page.getByLabel('章节正文');
+  expect((await editor.inputValue()).length).toBe(saved.count);
+  const [download]=await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button',{name:'导出项目备份',exact:true}).click(),
+  ]);
+  const raw=await readFile(await download.path());
+  expect(raw.length).toBeLessThanOrEqual(limit);
+  expect(JSON.parse(raw).editing.ch1.length).toBe(saved.count);
+
+  await page.goto(destination);
+  await page.getByLabel('导入备份',{exact:true}).setInputFiles({name:'large-fictional.json',mimeType:'application/json',buffer:raw});
+  await expect(page.getByRole('dialog',{name:'备份导入预览'})).toContainText(title);
+  // A valid file can still be too large after attaching provenance. This test
+  // checks the file boundary, not a successful import at this workspace size.
+  await page.getByRole('button',{name:'取消导入'}).click();
+  expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBeNull();
+  expect(blocked).toEqual([]);
+});

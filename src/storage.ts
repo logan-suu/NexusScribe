@@ -305,6 +305,15 @@ export function importBackup(current: Workspace, backup: unknown, idFactory: () 
   return next;
 }
 
+// Keep readable backups when possible without letting indentation alone make a
+// valid workspace too large for import preview. Rescue exports remain available
+// even when the unindented in-memory workspace itself is over the limit.
+export function serializeWorkspaceBackup(data: Workspace): string {
+  const formatted = JSON.stringify(data, null, 2);
+  return new TextEncoder().encode(formatted).length <= MAX_BACKUP_BYTES
+    ? formatted : JSON.stringify(data);
+}
+
 export function download(name: string, data: unknown, type = 'application/json'): void {
   const blob = new Blob([typeof data === 'string' ? data : JSON.stringify(data, null, 2)], {type});
   const anchor = document.createElement('a');
