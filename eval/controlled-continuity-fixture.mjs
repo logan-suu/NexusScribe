@@ -1,8 +1,8 @@
 import {acceptDraft, commitPatch, createProjectFromConfig, getContext,
   proposeCustomPatch, reviewDraft, saveRevision, stageManualDraft} from '../src/domain/engine.js';
 
-export const sourceCommit = '05ff3e6622e4d4fd86714126ffbc3099b98f899a';
-export const sourceRuntimeDigest = 'd13aa6fa0b12192b2f28a24858a004fffdc5d381ea22f88b1ffb2d40d13b2737';
+export const sourceCommit = '1414059902a1c0660bd3933c005e6692f3032460';
+export const sourceRuntimeDigest = '147c53a9a8d66dcc2192f6d0c22c817b45eb9de011e0f24da5f37ed19f56d267';
 export const scope = Object.freeze({model:'deepseek-v4.1-flash', action:'generateProse', maxCalls:1,
   maxOutputTokens:1200, timeoutMs:30000, thinkingMode:'disabled'});
 export const chapterOne = '夜潮已落，照岸把未拆的信塞进干燥的上衣口袋。送信人没有留下姓名。\n\n她敲了值班室的门，没人应声。她决定等天亮，步行去北码头问值班员。';

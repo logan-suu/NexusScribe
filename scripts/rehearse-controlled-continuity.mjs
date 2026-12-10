@@ -11,7 +11,7 @@ import {
 } from '../eval/controlled-continuity-fixture.mjs';
 
 const root = new URL('../', import.meta.url);
-const fixtureDigest = '6e2c229dc2815f5eca8c2ee723cd2e8ab75f6029d7bb865a873996c4c236bbf8';
+const fixtureDigest = '63036c93b2965b611110f27edd9c7a0c5140654e8371d131307e6ccfb601bf49';
 const hash = value => createHash('sha256').update(value).digest('hex');
 const read = path => readFile(new URL(path, root));
 
