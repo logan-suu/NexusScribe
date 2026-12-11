@@ -57,3 +57,11 @@
  .sidebar{overflow-y:auto}
  .sidebar>*{flex-shrink:0}
 }
+
+.append-chapter{align-self:flex-start;margin:8px 0 0;min-height:36px}
+.append-dialog{width:min(440px,calc(100vw - 32px));border:1px solid var(--line);color:inherit}
+.append-dialog::backdrop{background:#17282480}
+.append-dialog form{display:grid;gap:10px}
+.append-dialog h2,.append-dialog p{margin:0}
+.append-dialog input,.append-dialog textarea{font:inherit;width:100%;min-width:0;padding:8px;border:1px solid var(--line);border-radius:5px}
+.append-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}

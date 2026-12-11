@@ -46,7 +46,16 @@ export function createProjectConfig(input: AuthoringInput={}): ProjectConfig {
 export function createDeterministicProvider() {
   return { ...TEMPLATE_PROVIDER, async generateChapter({project,chapterIndex=0,context={}}: GenerationRequest={}) {
     if(!project?.idea) throw new Error('章节生成需要项目灵感');
-    if(!Number.isInteger(chapterIndex)||chapterIndex<0||chapterIndex>2) throw new Error('演示模板支持第 1–3 章');
+    if(!Number.isInteger(chapterIndex)||chapterIndex<0) throw new Error('无效章节编号；请先从第 1–3 章开始');
+    if(chapterIndex>=3){
+      const entry=project.outline?.[chapterIndex],previous=context.sources?.[chapterIndex-1];
+      if(typeof entry!=='object'||!entry||!entry.id||!clean(entry.title)||!clean(entry.goal))throw new Error('请先为新章节填写标题与目标');
+      if(previous?.role!=='accepted_manuscript'||previous.syncStatus!=='CLEAN')throw new Error('请先接受前一章正文');
+      const p=normalizeAuthoringInput(project),actor=p.pov==='第一人称'?'我':p.protagonist;
+      // A starter, not a retelling of a previous chapter or a claim that a goal happened.
+      const text=`${actor}知道，这一次得先选一件可以真正做的事。\n\n眼下的目标是：${entry.goal}。结果还没有出来；先前看见的，也未必就是事情的全貌。\n\n${actor}停了一下，决定从可以亲自核实的一步开始。`;
+      return {text,chapterId:entry.id,chapterIndex,provider:TEMPLATE_PROVIDER,baseVersion:context.stateVersion??context.version??null,status:'candidate',staging:[],reviewNotes:['仅为本章目标生成模板起稿，未判断跨章语义延续'],contextUsed:{pov:p.pov,tone:p.tone,boundaries:p.boundaries,sourceIds:[previous.chapterId]}};
+    }
     const p=normalizeAuthoringInput(project), rawChapter=project.outline?.[chapterIndex]||createOutline(p)[chapterIndex], chapter=typeof rawChapter==='string'?{}:rawChapter;
     const actor=p.pov==='第一人称'?'我':p.protagonist;
     const inputEcho=`“${p.idea.replace(/[。！？]+$/u,'')}。”`;

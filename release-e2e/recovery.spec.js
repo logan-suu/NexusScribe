@@ -275,3 +275,105 @@ test('compiled app exports a near-limit workspace without whitespace breaking im
   expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBeNull();
   expect(blocked).toEqual([]);
 });
+
+test('author appends a fourth chapter, keeps accepted sources, and restores the finished story offline', async ({page,context}) => {
+  test.setTimeout(75000);
+  const key='nexusscribe.demo.v1';
+  const blocked=[], errors=[];
+  const prior=['她把灯放到窗边。','第二天，她发现柜门上多了一条划痕。','她把蓝封面登记簿留在第三格抽屉里。'];
+  const goal='到档案室核对另一份值班表';
+  const chapterTitle='抽屉里的回声';
+  const current=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  const click=name=>page.getByRole('button',{name,exact:true}).click();
+  const chapter=n=>page.getByRole('navigation',{name:'章节'}).getByRole('button').nth(n-1);
+  const editor=page.getByLabel('章节正文');
+  const append=page.getByRole('button',{name:'添加下一章',exact:true});
+  page.on('pageerror', error=>errors.push(error.message));
+  await context.route('**/*', route=>{
+    const url=new URL(route.request().url());
+    if([source,destination].includes(url.origin)&&!url.pathname.startsWith('/api/'))return route.continue();
+    blocked.push(url.href);
+    return route.abort();
+  });
+
+  await page.goto('/');
+  await createStory(page);
+  await expect(append).toBeDisabled();
+  for(const [index,body] of prior.entries()){
+    await chapter(index+1).click();
+    await editor.fill(body);
+    await click('作者分类保存 · 不调用模型');
+    await click('仅局部表达，不更新设定');
+    await click('确认并提交状态');
+    await click('准备手写稿 · 不提取记忆');
+    await click('审查候选稿');
+    await click('接受此版本');
+    await click('确认接受正文与所选记忆');
+  }
+
+  const accepted=(await current());
+  expect(accepted.state.chapters.map(c=>c.status)).toEqual(['ACCEPTED','ACCEPTED','ACCEPTED']);
+  await append.click();
+  const dialog=page.getByRole('dialog',{name:'添加章节'});
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('新章节标题').fill(chapterTitle);
+  await dialog.getByRole('button',{name:'取消',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await current()).toEqual(accepted);
+
+  await append.click();
+  await dialog.getByLabel('新章节标题').fill(chapterTitle);
+  await dialog.getByLabel('新章节目标').fill(goal);
+  await dialog.getByRole('button',{name:'保存新章节'}).click();
+  await expect(page.getByRole('heading',{name:'第4章 '+chapterTitle,exact:true})).toBeVisible();
+  await expect(page.getByLabel('章节目标 · goal')).toHaveText(goal);
+  const added=await current();
+  expect(added.serial).toBe(accepted.serial+1);
+  expect(added.state.chapters.slice(0,3)).toEqual(accepted.state.chapters);
+  expect(added.state.config.contract).toEqual(accepted.state.config.contract);
+  expect(added.state.events).toEqual(accepted.state.events);
+  expect(added.state.commits).toEqual(accepted.state.commits);
+
+  await chapter(3).click();
+  await editor.fill('这是一条尚未接受的临时改写。');
+  await chapter(4).click();
+  await click('生成当前章');
+  await expect(page.getByRole('status').filter({hasText:'请先保存并分析'})).toBeVisible();
+  expect((await current()).state.drafts).toEqual(added.state.drafts);
+  await chapter(3).click();
+  await editor.fill(prior[2]);
+  await chapter(4).click();
+  await click('生成当前章');
+  const candidatePane=page.locator('article.draft .draft-prose');
+  await expect(candidatePane).toContainText(goal);
+  const candidate=(await current()).state.drafts.at(-1);
+  expect(candidate).toMatchObject({chapterId:'ch4',status:'DRAFT',provider:'deterministic-template'});
+  expect(candidate.context.sources[2]).toMatchObject({chapterId:'ch3',role:'accepted_manuscript',text:prior[2]});
+  expect(candidate.generationIntent).toMatchObject({chapterIndex:3,goal:{status:'present',value:goal}});
+  expect((await current()).state.chapters[3].status).toBe('PLANNED');
+  await click('审查候选稿');
+  await click('接受此版本');
+  await click('确认接受正文与所选记忆');
+  const finished=(await current()).state;
+  expect(finished.chapters[3]).toMatchObject({status:'ACCEPTED',text:candidate.text});
+  expect(finished.chapters.slice(0,3)).toEqual(accepted.state.chapters);
+  expect(finished.events).toEqual([]);
+
+  await page.reload();
+  await expect(editor).toHaveValue(candidate.text);
+  const [download]=await Promise.all([page.waitForEvent('download'),click('导出项目备份')]);
+  const raw=await readFile(await download.path());
+  await page.goto(destination);
+  await page.getByLabel('导入备份',{exact:true}).setInputFiles({name:'four-chapters.json',mimeType:'application/json',buffer:raw});
+  await expect(page.getByRole('dialog',{name:'备份导入预览'})).toContainText('4 章');
+  await click('确认作为新项目导入');
+  await page.reload();
+  await chapter(4).click();
+  await expect(editor).toHaveValue(candidate.text);
+  const restored=(await current()).state;
+  expect(restored.chapters).toEqual(finished.chapters);
+  expect(restored.projectId).not.toBe(finished.projectId);
+  expect(restored.config.outline[3].goal).toBe(goal);
+  expect(blocked).toEqual([]);
+  expect(errors).toEqual([]);
+});
