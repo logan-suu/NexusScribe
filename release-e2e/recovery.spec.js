@@ -377,3 +377,70 @@ test('author appends a fourth chapter, keeps accepted sources, and restores the 
   expect(blocked).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('compiled app generates, reviews and accepts Chapter 30 with bounded requests and full local sources', async ({page, context}) => {
+  const key = 'nexusscribe.demo.v1';
+  const generated = '她把船牌交回值班室。\n\n守灯人关上门，等天亮。';
+  const oldest = '第一章的原始记录。' + '潮'.repeat(1590);
+  const requests = [], violations = [];
+  const click = name => page.getByRole('button',{name,exact:true}).click();
+  const read = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)),key);
+  await context.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== source) {violations.push(url.origin);return route.abort();}
+    if (url.pathname === '/api/status') return route.fulfill({json:{configured:true,model:'fictional'}});
+    if (url.pathname !== '/api/agent') return route.continue();
+    const call = route.request().postDataJSON();
+    requests.push({call,bytes:Buffer.byteLength(route.request().postData())});
+    if (call.action==='generateProse') return route.fulfill({json:{output:{chapterId:'ch30',text:generated,provider:{id:'offline-fixture',isLive:true}}}});
+    if (call.action==='extractMemory') return route.fulfill({json:{output:{staging:[],reviewNotes:[],provider:{id:'offline-fixture',isLive:true}}}});
+    if (call.action==='reviewChapter') return route.fulfill({json:{output:{summary:'离线审阅夹具',issues:[],checks:[],provider:{id:'offline-fixture',isLive:true}}}});
+    violations.push(call.action);return route.abort();
+  });
+  await page.goto('/');
+  await createStory(page);
+  // Seed only the history to make the input large. All chapter 30 decisions
+  // still go through the compiled app, and every model response is fictional.
+  await page.evaluate(({key,oldest})=>{
+    const ws=JSON.parse(localStorage.getItem(key)),s=ws.state,prototype=s.chapters[0];
+    s.chapters=Array.from({length:30},(_,i)=>{
+      const id=`ch${i+1}`;
+      const text=i===0?oldest:i===29?'计划中的最后一章。':`第${i+1}章。夏夜的灯。`+'汐'.repeat(1700);
+      return {...prototype,id,title:`第${i+1}章`,revision:1,syncedRevision:1,status:i===29?'PLANNED':'ACCEPTED',syncStatus:'CLEAN',
+        text,revisions:[{revision:1,text,paragraphs:[{id:'p1',text}]}]};
+    });
+    s.config.outline=s.chapters.map(ch=>({id:ch.id,title:ch.title,goal:'留下船牌记录',exitState:'等天亮'}));
+    localStorage.setItem(key,JSON.stringify(ws));
+  },{key,oldest});
+  await page.reload();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  await click('模型运行方式');
+  await click('检查服务连接');
+  await click('使用真实模型');
+  await page.getByRole('navigation',{name:'章节'}).getByRole('button').nth(29).click();
+  await click('生成当前章');
+  await expect(page.locator('article.draft .draft-prose')).toHaveText(generated);
+  await click('提取候选记忆');
+  await expect(page.getByLabel('候选记忆提取状态')).toContainText('候选记忆已提取');
+  await click('审查候选稿');
+  await expect(page.getByText('离线审阅夹具')).toBeVisible();
+  await click('接受此版本');
+  expect((await read()).state.chapters[29].status).not.toBe('ACCEPTED');
+  await click('确认接受正文与所选记忆');
+  await page.reload();
+  const saved=(await read()).state;
+  expect(saved.chapters[29]).toMatchObject({status:'ACCEPTED',text:generated});
+  expect(saved.chapters[0].text).toBe(oldest);
+  expect(saved.drafts.at(-1).context.sources[0].text).toBe(oldest);
+  expect(saved.drafts.at(-1).context.manuscriptProjection).toBeUndefined();
+  expect(requests.map(({call})=>call.action)).toEqual(['generateProse','extractMemory','reviewChapter']);
+  for(const {call,bytes} of requests){
+    expect(bytes).toBeLessThan(128*1024);
+    expect(call.input.context.manuscriptProjection).toBe('bounded-manuscript-v1');
+    expect(call.input.context.sources[0]).toMatchObject({chapterId:'ch1',text:'',transportText:'omitted'});
+  }
+  expect(requests[0].call.input.context.sources[28]).toMatchObject({chapterId:'ch29',transportText:'excerpt'});
+  expect(requests[1].call.input.text).toBe(generated);
+  expect(requests[2].call.input.sceneIntent.goal).toEqual({status:'present',value:'留下船牌记录'});
+  expect(violations).toEqual([]);
+});

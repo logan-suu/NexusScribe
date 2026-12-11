@@ -128,10 +128,14 @@ test('all four current source freezes include and reject a modified transport de
     for(const path of ['package.json','package-lock.json','index.html','vite.config.js','tsconfig.json','tsconfig.server.json'])await copyFile(join(root,path),join(directory,path));
     const validators=[];
     for(const [path,name]of [['run-causal-continuity.mjs','loadFrozen'],['run-author-revision-eval.mjs','verifyFrozenManifest'],['isolated-memory-support-eval.mjs','verifyFrozenManifest'],['multichapter-eval.mjs','verifyFrozenManifest']]){
-      const module=await import(pathToFileURL(join(directory,'scripts',path)));assert.ok(module.FROZEN_PATHS.includes('server/provider-transport.ts'));
+      const module=await import(pathToFileURL(join(directory,'scripts',path)));assert.ok(module.FROZEN_PATHS.includes('server/provider-transport.ts'));assert.ok(module.FROZEN_PATHS.includes('src/adapters/manuscript-transport.ts'));
       await module[name]();validators.push(module[name]);
     }
-    const target=join(directory,'server/provider-transport.ts');await writeFile(target,(await readFile(target,'utf8'))+'\n// synthetic mutation\n');
-    for(const validate of validators)await assert.rejects(validate());
+    for(const path of ['server/provider-transport.ts','src/adapters/manuscript-transport.ts']){
+      const target=join(directory,path),original=await readFile(target,'utf8');
+      await writeFile(target,original+'\n// synthetic mutation\n');
+      for(const validate of validators)await assert.rejects(validate());
+      await writeFile(target,original);
+    }
   }finally{await rm(directory,{recursive:true,force:true});}
 });

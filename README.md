@@ -98,6 +98,8 @@ Never put a key in `VITE_` variables, the browser, chat, source code, shared fil
 - Thirty-second default timeout; request and response bodies limited to 128 KiB each
 - No automatic retries, upstream redirects, or silent fallback to templates
 
+If a chapter action would exceed the gateway limit, the browser keeps the full saved manuscript locally but sends a smaller context with labeled excerpts of nearby accepted chapters. The current candidate, confirmed setting records, and any evidence required by the action remain intact. The model cannot check omitted prose; a missing setting judgment still blocks acceptance until resolved. Requests that remain too large fail without an upstream call.
+
 Failed provider calls also consume the process allowance. Restarting the server resets it. **These limits are not a monetary budget or a provider billing cap.** The API does not log manuscript text or keys, and does not forward raw upstream error details.
 
 ## Acceptance safeguards
