@@ -175,7 +175,10 @@ function validateProject(project: unknown): asserts project is CheckedProject {
 }
 
 export function parseBackup(raw: unknown): Workspace {
-  if (!text(raw) || new TextEncoder().encode(raw).length > MAX_BACKUP_BYTES) bad('备份超过 2 MiB 上限');
+  return validateBackup(raw);
+}
+function validateBackup(raw: unknown, sizeError = '备份超过 2 MiB 上限'): Workspace {
+  if (!text(raw) || new TextEncoder().encode(raw).length > MAX_BACKUP_BYTES) bad(sizeError);
   let data: unknown;
   try {data = JSON.parse(raw);} catch {bad('备份不是有效 JSON');}
   inspect(data);
@@ -199,10 +202,14 @@ export function parseBackup(raw: unknown): Workspace {
   return data as unknown as Workspace;
 }
 
-function encode(data: Workspace): string {
+function forNextSave(data: Workspace, expected: number): Workspace {
+  return {...data, format: 1, serial: expected + 1};
+}
+
+function encode(data: Workspace, sizeError?: string): string {
   const {recovery, ...clean} = data;
   const raw = JSON.stringify(clean);
-  parseBackup(raw);
+  validateBackup(raw,sizeError);
   return raw;
 }
 
@@ -231,7 +238,7 @@ export function persistWorkspace(data: Workspace, expected: number): Workspace {
   if (data.recovery?.blocked) bad('尚未恢复存储，当前编辑仅在内存中；请先导出并确认恢复');
   const current = localStorage.getItem(KEY), old = current === null ? null : parseBackup(current);
   if ((old?.serial ?? 0) !== expected) bad('另一窗口已更新项目。当前编辑已保留在内存，请先导出再刷新');
-  const next: Workspace = {...data, format: 1, serial: expected + 1};
+  const next = forNextSave(data,expected);
   const raw = encode(next);
   if (current !== null) localStorage.setItem(BACKUP_KEY, current);
   localStorage.setItem(KEY, raw);
@@ -255,7 +262,9 @@ export function recoverWorkspace(data: Workspace): Workspace {
   return next;
 }
 
+/** Prepare an import without writing. Use the same workspace and serial at confirmation. */
 export function importBackup(current: Workspace, backup: unknown, idFactory: () => string = () => `import-${crypto.randomUUID()}`): Workspace {
+  if (current.recovery?.blocked) bad('请先导出当前内容并恢复工作区，再导入备份');
   const parsed = parseBackup(JSON.stringify(backup));
   const used = new Set([current.state.projectId, ...(current.archived || []).map(project => project.state.projectId)]);
   const projects = [parsed, ...(parsed.archived || [])].map(project => {
@@ -301,7 +310,7 @@ export function importBackup(current: Workspace, backup: unknown, idFactory: () 
   });
   const active: Project = {state: current.state, editing: current.editing, patch: current.patch};
   const next: Workspace = {...current, ...projects[0], archived: [...(current.archived || []), active, ...projects.slice(1)]};
-  encode(next);
+  encode(forNextSave(next,current.serial),'保留导入来源和现有项目后，工作区将超过 2 MiB 上限。未导入，原数据不变。');
   return next;
 }
 

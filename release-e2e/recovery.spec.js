@@ -444,3 +444,86 @@ test('compiled app generates, reviews and accepts Chapter 30 with bounded reques
   expect(requests[2].call.input.sceneIntent.goal).toEqual({status:'present',value:'留下船牌记录'});
   expect(violations).toEqual([]);
 });
+
+test('compiled preview refuses an inflated backup without writes and preserves a passing preview after quota failure', async ({page,context})=>{
+  const key='nexusscribe.demo.v1';
+  const click=name=>page.getByRole('button',{name,exact:true}).click();
+  const workspace=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+  const outside=[];
+  await context.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if([source,destination].includes(url.origin)&&!url.pathname.startsWith('/api/'))return route.continue();
+    outside.push(url.href);return route.abort();
+  });
+  await page.goto(source);
+  await createStory(page);
+  const original=await workspace();
+  await page.goto(destination);
+  // New origin: record attempted writes, not merely final localStorage contents.
+  await page.evaluate(key=>{
+    const set=Storage.prototype.setItem;
+    window.importWrites=[];window.failImport=false;
+    Storage.prototype.setItem=function(keyToWrite,value){
+      window.importWrites.push(keyToWrite);
+      if(window.failImport&&keyToWrite===key)throw new DOMException('测试：浏览器存储空间不足','QuotaExceededError');
+      return set.call(this,keyToWrite,value);
+    };
+  },key);
+  const preview=page.getByRole('dialog',{name:'备份导入预览'});
+  const confirm=preview.getByRole('button',{name:'确认作为新项目导入'});
+  const upload=async count=>{
+    const backup={...original,editing:{ch1:'原稿开始。'+'潮'.repeat(count)+'原稿结束。'}};
+    const buffer=Buffer.from(JSON.stringify(backup));
+    expect(buffer.byteLength).toBeLessThan(2*1024*1024);
+    await page.getByLabel('导入备份',{exact:true}).setInputFiles({name:'fictional-capacity.json',mimeType:'application/json',buffer});
+    await expect(preview).toBeVisible();
+    return backup;
+  };
+  await upload(370000);
+  await expect(preview.getByRole('alert')).toContainText('工作区将超过 2 MiB');
+  await expect(confirm).toBeDisabled();
+  expect(await workspace()).toBeNull();
+  expect(await page.evaluate(()=>window.importWrites)).toEqual([]);
+  await click('取消导入');
+
+  const smaller=await upload(340000);
+  await expect(confirm).toBeEnabled();
+  expect(await page.evaluate(()=>window.importWrites)).toEqual([]);
+  await page.evaluate(()=>{window.failImport=true;});
+  await confirm.click();
+  await expect(preview.getByRole('alert')).toContainText('未导入：测试：浏览器存储空间不足');
+  expect(await workspace()).toBeNull();
+  expect(await page.evaluate(()=>window.importWrites)).toEqual([key]);
+  await page.evaluate(()=>{window.failImport=false;});
+  await confirm.click();
+  await expect(preview).toBeHidden();
+  const saved=await workspace();
+  expect(saved.state.projectId).not.toBe(smaller.state.projectId);
+  expect(saved.editing.ch1).toBe(smaller.editing.ch1);
+  expect(saved.state.importOrigin.original.editing.ch1).toBe(smaller.editing.ch1);
+  expect(await page.evaluate(()=>window.importWrites)).toEqual([key,key]);
+  expect(outside).toEqual([]);
+});
+
+test('compiled import requires a new preview after another tab changes the workspace',async({page,context})=>{
+  const key='nexusscribe.demo.v1',text='另一窗口保存的正文。';
+  await page.goto(source);
+  await createStory(page);
+  const raw=await page.evaluate(key=>localStorage.getItem(key),key);
+  await page.goto(destination);
+  await page.getByLabel('导入备份',{exact:true}).setInputFiles({name:'fictional-before-edit.json',mimeType:'application/json',buffer:Buffer.from(raw)});
+  const preview=page.getByRole('dialog',{name:'备份导入预览'});
+  const confirm=preview.getByRole('button',{name:'确认作为新项目导入'});
+  await expect(confirm).toBeEnabled();
+  const other=await context.newPage();
+  await other.goto(destination);
+  await other.getByLabel('章节正文').fill(text);
+  const saved=await other.evaluate(key=>localStorage.getItem(key),key);
+  expect(Object.values(JSON.parse(saved).editing)).toContain(text);
+  await expect(preview.getByRole('alert')).toContainText('预览后当前工作区已变化');
+  await expect(confirm).toBeDisabled();
+  await preview.getByRole('button',{name:'取消导入'}).click();
+  expect(await page.evaluate(key=>localStorage.getItem(key),key)).toBe(saved);
+  expect(await page.evaluate(key=>localStorage.getItem(key+'.last-good'),key)).toBeNull();
+  await other.close();
+});

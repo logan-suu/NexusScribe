@@ -265,3 +265,36 @@ test('historical fallback kind/type cannot be object children',()=>{
 test('serialized runtime recovery metadata cannot spoof recovery or render objects',()=>{
  const w=workspace();w.recovery={blocked:true,message:{bad:'child'},primaryRaw:'untrusted'};assert.equal(parseBackup(JSON.stringify(w)).recovery,undefined);
 });
+
+test('import preflight checks the exact UTF-8 bytes including a wider next serial', t => {
+ const current=workspace('existing',9), source=workspace('fictional-source',1);
+ delete source.archived;
+ source.editing.ch1='';
+ const newId=()=> 'fictional-import';
+ const base=()=>Buffer.byteLength(JSON.stringify(importBackup(current,source,newId)));
+ if ((MAX_BACKUP_BYTES-base())%2) current.editing.ch1+='x';
+ const fill=(MAX_BACKUP_BYTES-base())/2;
+ // The raw input fits; both the working copy and provenance add the filler.
+ // At serial 9 it would fit exactly. The actual saved serial 10 takes one more byte.
+ source.editing.ch1='x'.repeat(fill);
+ assert.equal(parseBackup(JSON.stringify(source)).editing.ch1.length,fill);
+ const raw=JSON.stringify(current), store=storage(t,{[KEY]:raw});
+ assert.throws(()=>importBackup(current,source,newId),/工作区将超过 2 MiB/);
+ assert.equal(store.map.get(KEY),raw);assert.deepEqual(store.writes,[]);
+ source.editing.ch1=source.editing.ch1.slice(1);
+ const prepared=importBackup(current,source,newId);
+ assert.deepEqual(store.writes,[]);
+ assert.equal(prepared.state.importOrigin.original.editing.ch1,source.editing.ch1);
+ const result=persistWorkspace(prepared,current.serial);
+ assert.equal(result.serial,10);
+ assert.equal(Buffer.byteLength(store.map.get(KEY)),MAX_BACKUP_BYTES-1);
+ assert.equal(store.map.get(BACKUP_KEY),raw);
+});
+
+test('import preflight does not offer a write while the workspace is in blocked recovery', t => {
+ const store=storage(t,{[KEY]:'broken JSON'});
+ const current=loadWorkspace();
+ assert.equal(current.recovery.blocked,true);
+ assert.throws(()=>importBackup(current,workspace(),()=> 'fixture-new'),/先导出当前内容并恢复工作区/);
+ assert.deepEqual(store.writes,[]);
+});
