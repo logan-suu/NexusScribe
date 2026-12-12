@@ -12,7 +12,7 @@
     "server/index.ts": "d9fa6827556738307c63f60e659985635fba9307e9ac9f5614638f488d876627",
     "server/provider.ts": "a82dd5d6a04496518a4d483392570cf014d8643deeed5b010fc6095f98bbc04e",
     "server/types.ts": "5b55d68796c2df13891959b060d4118037e4a8835dcfd248e338c6de64ec512b",
-    "src/App.tsx": "15db2430432d4af05be0783b7387139e8c2f5151d5da1a41e31c8803d1a0bdb8",
+    "src/App.tsx": "0aef00a0012dbab417c2a747d9d4295e423ee4d3b87ec846bf5d07fdb1554aff",
     "src/adapters/provider.ts": "4c101f1455f77bf5925271940b06d5a8f01e9b6d2a19b4cfca5c66e41a454e1f",
     "src/adapters/manuscript-transport.ts": "cf198e4c115f8ccb3084c1305751be4927c07319cce48c0600719e73e0b7a33c",
     "src/adapters/types.ts": "36342f42898154c93055293f648d43f387fc72b118d9c548499be2892f5c26d9",

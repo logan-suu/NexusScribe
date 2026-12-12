@@ -9,7 +9,7 @@
     "server/provider.ts": "a82dd5d6a04496518a4d483392570cf014d8643deeed5b010fc6095f98bbc04e",
     "server/provider-transport.ts": "79bc9df89d84161f058f76517d62e9e6a07fd25e25064b05c7665c980c49135f",
     "server/index.ts": "d9fa6827556738307c63f60e659985635fba9307e9ac9f5614638f488d876627",
-    "src/App.tsx": "15db2430432d4af05be0783b7387139e8c2f5151d5da1a41e31c8803d1a0bdb8",
+    "src/App.tsx": "0aef00a0012dbab417c2a747d9d4295e423ee4d3b87ec846bf5d07fdb1554aff",
     "src/domain/engine.ts": "48199251129f3f60e647d2ad9f23efac794db8ee8f55e1239a4d50784b7d39af",
     "src/domain/memory-review.ts": "b5766f75ee683da012adeae8c49534b0a33eab6199b24e79b10abc4ec3a57ba8",
     "src/domain/fact-review.ts": "61c7b73213e7d6b2c584cfec74d3ca3491e75e7077fd953d0ce5d4d0618bcd13",
