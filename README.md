@@ -23,14 +23,14 @@ A small edit can change a relationship, invalidate a future scene, or alter what
 
 ## The writing workflow
 
-1. **Explore an idea.** Answer focused interview questions about characters, tone, perspective, goals, and boundaries.
-2. **Agree on the story.** Edit the proposed story agreement and three-chapter outline before confirming them.
+1. **Explore an idea.** Review one interview question at a time and leave undecided answers blank. The interview batches questions once; moving between questions does not call the provider or regenerate them. If you edit the title or idea after interviewing, reopening the interview starts with blank answers.
+2. **Agree on the story.** Edit the proposed story agreement and three-chapter outline before confirming them. Going back without changing the interview keeps the edited proposal without another model request. If you change the inputs, the wizard warns before replanning; a failed attempt does not replace your previous proposal. Setup is not saved until you confirm the story agreement. Leaving the wizard with work in progress requires confirming discard. The browser may warn before a refresh or navigation; this is not autosave or recovery.
 3. **Write a chapter.** Save raw candidate prose first, then explicitly extract proposed memories or choose to skip extraction. Review before final acceptance. Editing invalidates the extraction choice and review.
 4. **Select memory, then accept.** Explicitly keep or reject every proposed memory. A separately requested, isolated one-candidate audit judges the label against only its own quote. Unknown/unsupported items require a reasoned author override to keep. Final confirmation commits only selected memories. Rejecting all extracted candidates or explicitly skipping extraction permits zero-memory acceptance after current review.
 5. **Revise with evidence.** Save manuscript edits, inspect proposed memory updates and their source excerpts, then explicitly confirm the changes.
-6. **Continue and preserve.** Move between chapters and projects, inspect version history, and export manuscript text or a JSON backup.
+6. **Continue and preserve.** Once the existing chapters are accepted, choose “添加下一章” (Add next chapter) and enter its title and goal. This adds an outline entry, not story facts or accepted prose. Move between chapters and projects, inspect version history, and export manuscript text or a JSON backup.
 
-Offline mode supports the three-chapter template workflow. The normal live flow uses interview, planning, prose generation, independent memory extraction, revision interpretation, chapter review and separately requested isolated candidate audits. The strict legacy chapter action remains available as a comparator. Writing + chapter review uses two base model calls; optional extraction adds a third, and every explicitly requested candidate audit adds another call. Choosing to skip extraction does not undo prior calls or guarantee zero cost. No cost or latency savings are promised. Model output remains a proposal throughout.
+Offline mode starts with a three-chapter outline and can add later chapters one at a time. The chapter limit is 30, not a capacity guarantee: local backup and live request size limits can be reached earlier. Later offline chapters use a goal-based starter, not a model continuity or quality check. The normal live flow uses interview, planning, prose generation, independent memory extraction, revision interpretation, chapter review and separately requested isolated candidate audits. The strict legacy chapter action remains available as a comparator. Writing + chapter review uses two base model calls; optional extraction adds a third, and every explicitly requested candidate audit adds another call. Choosing to skip extraction does not undo prior calls or guarantee zero cost. No cost or latency savings are promised. Model output remains a proposal throughout.
 
 ### Saved scene intent beside the draft
 
@@ -97,6 +97,8 @@ Never put a key in `VITE_` variables, the browser, chat, source code, shared fil
 - At most two concurrent requests and six attempts per minute
 - Thirty-second default timeout; request and response bodies limited to 128 KiB each
 - No automatic retries, upstream redirects, or silent fallback to templates
+
+If a chapter action would exceed the gateway limit, the browser keeps the full saved manuscript locally but sends a smaller context with labeled excerpts of nearby accepted chapters. The current candidate, confirmed setting records, and any evidence required by the action remain intact. The model cannot check omitted prose; a missing setting judgment still blocks acceptance until resolved. Requests that remain too large fail without an upstream call.
 
 Failed provider calls also consume the process allowance. Restarting the server resets it. **These limits are not a monetary budget or a provider billing cap.** The API does not log manuscript text or keys, and does not forward raw upstream error details.
 

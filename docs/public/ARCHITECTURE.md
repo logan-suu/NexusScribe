@@ -22,6 +22,8 @@ Edits save independently, then become proposed memory updates. The author explic
 
 The gateway validates request and response shape, exact evidence excerpts, bounded sizes, local Host/Origin, HTTPS configuration, timeout, concurrency and per-process call count. Upstream redirects and silent template fallbacks are prohibited. This is a local developer gateway, not a production multiuser API.
 
+Only the browser's transport snapshot changes when a chapter request would exceed 128 KiB. It preserves source order, IDs and revisions; the two closest earlier accepted sources and the closest later accepted source retain labeled excerpts (up to 1,600 UTF-16 units each). Other source bodies are omitted; extraction uses the exact candidate paragraphs rather than other chapter bodies. Saved-revision interpretation keeps its exact target to match the supplied after-text. The model sees explicit limits on excerpt coverage. Facts, scene intent, exact candidate/quote checks, and full local snapshot and stale-response guards are unchanged. This does not solve the separate output budget for judging many confirmed facts, nor the local workspace limit.
+
 A model review remains an advisory, even if it reports no issues. It is bound to the current state, draft revision, target chapter and staging hash. Error-level issues block live-draft acceptance; warnings remain visible. No finite excerpt or schema check proves arbitrary semantic correctness.
 
 ## Persistence and concurrency

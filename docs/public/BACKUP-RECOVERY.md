@@ -2,8 +2,8 @@
 
 ## Delivered behavior
 
-- Export includes active and archived projects, manuscript revisions, pending edits, commits, and fact-exception audit. Plain-text manuscript export now includes pending chapter edits.
-- Import reads a local JSON file, validates it, and shows project/chapter/revision/commit/exception counts before explicit confirmation. Cancel and invalid files do not write storage.
+- Export includes active and archived projects, manuscript revisions, pending edits, commits, and fact-exception audit. If indentation alone would exceed the file-size limit, JSON export omits indentation without changing the content. Plain-text manuscript export includes pending chapter edits.
+- Import reads a local JSON file, validates it, and shows project/chapter/revision/commit/exception counts before explicit confirmation. Preview validates the exact prepared post-import workspace, including copies, archived projects and the next save counter. Cancel, invalid files and over-limit previews do not write storage.
 - Import creates fresh project namespaces, archives the current project with its pending edits, and preserves the source project snapshot in `state.importOrigin.original`. Local chapter/record IDs remain project-scoped. Existing projects are never overwritten.
 - Project-ID fields in working copies are remapped. Pending patches and active candidate reviews/exception approvals are invalidated, because their original hash bindings cannot authorize a new project. Original audit remains in the source snapshot, available through JSON export; import is not a semantic re-review.
 - Every normal save first preserves the previous validated primary in one last-good slot, then replaces primary. A failed backup write stops the save. A failed primary write leaves primary untouched. These are separate browser writes, not a database transaction.
@@ -12,7 +12,7 @@
 
 ## Boundaries
 
-Supported format: workspace format 1 and project schema 1. Maximum serialized workspace/import: 2 MiB UTF-8, 50 projects, 2,000 chapters per project, 20,000 entries per array, traversal depth 60 and 150,000 JSON nodes. Future schemas, invalid structures, duplicate entity IDs, duplicate project IDs and prototype-pollution keys are rejected. History may repeat a logical fact ID across versions. Import provenance consumes additional storage, so a valid source can still be refused if the combined workspace exceeds limits or browser quota.
+Supported format: workspace format 1 and project schema 1. Maximum serialized workspace/import: 2 MiB UTF-8, 50 projects, 2,000 chapters per project, 20,000 entries per array, traversal depth 60 and 150,000 JSON nodes. Future schemas, invalid structures, duplicate entity IDs, duplicate project IDs and prototype-pollution keys are rejected. History may repeat a logical fact ID across versions. Import provenance consumes additional storage. A valid source is refused in preview if the prepared combined workspace exceeds format limits. The browser can still refuse a valid preview at save time if its quota is full. A change in another window invalidates the preview. A change saved in this window rechecks the prepared import before confirmation. Exporting an already oversized in-memory workspace still downloads a rescue copy; it does not make that copy an importable project. Use the plain-text export to keep an immediately readable manuscript as well.
 
 Validation is structural, not authentication, semantic truth, or independent validation of a model report. Keep the original export file. Repeated imports preserve nested provenance and can reach size/depth limits. No migrations, compression, encryption, cloud upload, external model call, database, login, or server backup is added.
 
@@ -49,3 +49,22 @@ Candidate support reports, per-item decisions and original-candidate history are
 
 
 Isolated support attempts use a separate application-owned scope and shared snapshot references. Old bundled assessments and accepted histories are preserved verbatim; they are not relabeled as isolated. Pending bundled-only keep decisions lose ordinary-keep authority. Re-auditing one candidate preserves unrelated completed audits, while imports and changed review/source generations revoke pending authority. Failed/cancelled attempts remain distinct from a model-returned unknown judgment.
+
+## Moving between local launch addresses
+
+A browser stores projects separately for each scheme, hostname and port. For example,
+the source launcher at `http://127.0.0.1:5173` and compiled preview at
+`http://127.0.0.1:4173` do not share drafts. Before changing address, export a project
+backup from the original address. At the new address, import that JSON and confirm the
+preview. Reopen the chapter to check the latest text and keep the original JSON.
+
+For a local compiled preview, run `npm ci` and `npm run build` from the repository root.
+Run `NEXUS_LIVE_ENABLED=false NEXUS_OVERAGE_CONFIRMED_OFF=false npm run server:built`
+and `npm run preview` in separate terminals, then open `http://127.0.0.1:4173`.
+These commands are for local verification, not hosting.
+
+`npx playwright install chromium` followed by `npm run build && npx playwright test --config playwright.compiled.config.js` exercises
+the compiled app and gateway in desktop/mobile Chromium using fictional data. The
+test requires loopback ports 4173, 4174 and 8787 to be free. It checks a newly created
+story, pending edits across reload, invalid backup rejection and exported JSON
+recovery across two browser origins. It does not test live generation.

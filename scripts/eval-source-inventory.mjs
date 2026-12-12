@@ -11,6 +11,7 @@ export const CURRENT_RUNTIME_PATHS = Object.freeze([
   "server/provider.ts",
   "server/types.ts",
   "src/App.tsx",
+  "src/adapters/manuscript-transport.ts",
   "src/adapters/provider.ts",
   "src/adapters/types.ts",
   "src/authoring/index.ts",

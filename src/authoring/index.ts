@@ -3,8 +3,8 @@ import type {AuthoringInput, AuthoringKey, NormalizedAuthoringInput, InterviewQu
 export const TEMPLATE_PROVIDER = Object.freeze({id:'deterministic-template',label:'确定性模板 · 非 AI 生成',isLive:false});
 const clean = (value: unknown, fallback='') => typeof value === 'string' && value.trim() ? value.trim() : fallback;
 const questionBank: Array<InterviewQuestion & {key: AuthoringKey}> = [
-  {key:'protagonist',title:'谁来经历这个故事？',hint:'给主角一个名字，也可以补上一句话身份或愿望',placeholder:'例如：许知夏，一位回乡整理遗物的修复师',importance:5},
-  {key:'tone',title:'你希望读者最后留下什么感觉？',hint:'情绪会影响开场、人物选择和章节落点',options:['温暖又怅然','克制而不安','明亮、有冒险感'],placeholder:'也可以写自己的情绪方向',importance:4},
+  {key:'tone',title:'你希望读者最后留下什么感觉？',hint:'情绪会影响开场、人物选择和章节落点',options:['温暖又怅然','克制而不安','明亮、有冒险感'],placeholder:'也可以写自己的情绪方向',importance:5},
+  {key:'protagonist',title:'谁来经历这个故事？',hint:'给主角一个名字，也可以补上一句话身份或愿望',placeholder:'例如：许知夏，一位回乡整理遗物的修复师',importance:4},
   {key:'pov',title:'我们从谁的眼睛看这个故事？',hint:'限知视角只呈现当前人物能知道的事',options:['第三人称限知','第一人称'],importance:3},
   {key:'goal',title:'主角现在最想做到什么？',hint:'一个具体愿望，比提前决定结局更有帮助',placeholder:'例如：找到来信人，弄清母亲没有说出口的事',importance:2},
   {key:'boundaries',title:'有哪些你不希望故事出现的内容？',hint:'可以写不接受的桥段、尺度或设定，也可以暂时留空',placeholder:'例如：不靠失忆解谜；不要突然复活',importance:1},
@@ -46,7 +46,16 @@ export function createProjectConfig(input: AuthoringInput={}): ProjectConfig {
 export function createDeterministicProvider() {
   return { ...TEMPLATE_PROVIDER, async generateChapter({project,chapterIndex=0,context={}}: GenerationRequest={}) {
     if(!project?.idea) throw new Error('章节生成需要项目灵感');
-    if(!Number.isInteger(chapterIndex)||chapterIndex<0||chapterIndex>2) throw new Error('演示模板支持第 1–3 章');
+    if(!Number.isInteger(chapterIndex)||chapterIndex<0) throw new Error('无效章节编号；请先从第 1–3 章开始');
+    if(chapterIndex>=3){
+      const entry=project.outline?.[chapterIndex],previous=context.sources?.[chapterIndex-1];
+      if(typeof entry!=='object'||!entry||!entry.id||!clean(entry.title)||!clean(entry.goal))throw new Error('请先为新章节填写标题与目标');
+      if(previous?.role!=='accepted_manuscript'||previous.syncStatus!=='CLEAN')throw new Error('请先接受前一章正文');
+      const p=normalizeAuthoringInput(project),actor=p.pov==='第一人称'?'我':p.protagonist;
+      // A starter, not a retelling of a previous chapter or a claim that a goal happened.
+      const text=`${actor}知道，这一次得先选一件可以真正做的事。\n\n眼下的目标是：${entry.goal}。结果还没有出来；先前看见的，也未必就是事情的全貌。\n\n${actor}停了一下，决定从可以亲自核实的一步开始。`;
+      return {text,chapterId:entry.id,chapterIndex,provider:TEMPLATE_PROVIDER,baseVersion:context.stateVersion??context.version??null,status:'candidate',staging:[],reviewNotes:['仅为本章目标生成模板起稿，未判断跨章语义延续'],contextUsed:{pov:p.pov,tone:p.tone,boundaries:p.boundaries,sourceIds:[previous.chapterId]}};
+    }
     const p=normalizeAuthoringInput(project), rawChapter=project.outline?.[chapterIndex]||createOutline(p)[chapterIndex], chapter=typeof rawChapter==='string'?{}:rawChapter;
     const actor=p.pov==='第一人称'?'我':p.protagonist;
     const inputEcho=`“${p.idea.replace(/[。！？]+$/u,'')}。”`;

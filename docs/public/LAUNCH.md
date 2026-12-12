@@ -47,7 +47,8 @@ Start or restart the server, open 「模型」, inspect configuration status and
 3. Generate one candidate and inspect the visible provider/mode
 4. Edit, review and explicitly accept or reject that revision
 5. Check the memory evidence and revision log
-6. Export a backup before using longer or important manuscripts
+6. Once the existing chapters are accepted, choose “添加下一章” (Add next chapter), give it a title and goal, and confirm. This does not change accepted prose or story facts.
+7. Export a backup. Test that it restores before relying on it for important manuscripts. The append control stops at 30 chapters, but the 2 MiB workspace and 128 KiB live-request limits can apply earlier.
 
 Review state and world truth separately. A model advisory is not independent proof of semantic correctness, and rejection or compensation must remain available without silently erasing history.
 

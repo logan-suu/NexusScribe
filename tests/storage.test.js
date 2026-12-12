@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createInitialState, generateDraft, proposePatch, createProjectFromConfig, saveRevision, commitPatch, reviewDraft, acceptDraft, getMemoryReviewGate, decideMemoryCandidate,MEMORY_ATTESTATION_STATEMENT, NEVER_MET, HAS_MET} from '../src/domain/engine.js';
-import {KEY, BACKUP_KEY, QUARANTINE_KEY, loadWorkspace, persistWorkspace, recoverWorkspace, parseBackup, importBackup} from '../src/storage.js';
+import {KEY, BACKUP_KEY, QUARANTINE_KEY, loadWorkspace, persistWorkspace, recoverWorkspace, parseBackup, importBackup, MAX_BACKUP_BYTES, serializeWorkspaceBackup} from '../src/storage.js';
 
 const clone = value => structuredClone(value);
 const project = (id = 'source') => ({state:createInitialState(id), editing:{ch1:'尚未保存的正文'}, patch:null});
@@ -104,6 +104,28 @@ for (const failure of ['quarantine','primary']) test(`failed recovery ${failure}
 test('backup parsing round-trips active and archived project state and editing', () => {
  const original=workspace();
  assert.deepEqual(parseBackup(JSON.stringify(original)),original);
+});
+
+test('workspace export stays readable within the import byte limit', () => {
+ const saved=workspace();
+ assert.equal(serializeWorkspaceBackup(saved),JSON.stringify(saved,null,2));
+});
+
+test('workspace export drops indentation, not content, when only formatting crosses the limit', () => {
+ const saved=workspace();
+ saved.editing.ch1='潮'.repeat(Math.floor((MAX_BACKUP_BYTES-Buffer.byteLength(JSON.stringify(saved),'utf8'))/3));
+ assert.ok(Buffer.byteLength(JSON.stringify(saved,null,2),'utf8')>MAX_BACKUP_BYTES);
+ const exported=serializeWorkspaceBackup(saved);
+ assert.ok(Buffer.byteLength(exported,'utf8')<=MAX_BACKUP_BYTES);
+ assert.deepEqual(parseBackup(exported),saved);
+});
+
+test('over-limit rescue export still contains the full temporary text', () => {
+ const saved=workspace();
+ saved.editing.ch1='潮'.repeat(MAX_BACKUP_BYTES/2);
+ const exported=serializeWorkspaceBackup(saved);
+ assert.ok(Buffer.byteLength(exported,'utf8')>MAX_BACKUP_BYTES);
+ assert.deepEqual(JSON.parse(exported),saved);
 });
 
 const invalidCases = [
@@ -242,4 +264,37 @@ test('historical fallback kind/type cannot be object children',()=>{
 });
 test('serialized runtime recovery metadata cannot spoof recovery or render objects',()=>{
  const w=workspace();w.recovery={blocked:true,message:{bad:'child'},primaryRaw:'untrusted'};assert.equal(parseBackup(JSON.stringify(w)).recovery,undefined);
+});
+
+test('import preflight checks the exact UTF-8 bytes including a wider next serial', t => {
+ const current=workspace('existing',9), source=workspace('fictional-source',1);
+ delete source.archived;
+ source.editing.ch1='';
+ const newId=()=> 'fictional-import';
+ const base=()=>Buffer.byteLength(JSON.stringify(importBackup(current,source,newId)));
+ if ((MAX_BACKUP_BYTES-base())%2) current.editing.ch1+='x';
+ const fill=(MAX_BACKUP_BYTES-base())/2;
+ // The raw input fits; both the working copy and provenance add the filler.
+ // At serial 9 it would fit exactly. The actual saved serial 10 takes one more byte.
+ source.editing.ch1='x'.repeat(fill);
+ assert.equal(parseBackup(JSON.stringify(source)).editing.ch1.length,fill);
+ const raw=JSON.stringify(current), store=storage(t,{[KEY]:raw});
+ assert.throws(()=>importBackup(current,source,newId),/工作区将超过 2 MiB/);
+ assert.equal(store.map.get(KEY),raw);assert.deepEqual(store.writes,[]);
+ source.editing.ch1=source.editing.ch1.slice(1);
+ const prepared=importBackup(current,source,newId);
+ assert.deepEqual(store.writes,[]);
+ assert.equal(prepared.state.importOrigin.original.editing.ch1,source.editing.ch1);
+ const result=persistWorkspace(prepared,current.serial);
+ assert.equal(result.serial,10);
+ assert.equal(Buffer.byteLength(store.map.get(KEY)),MAX_BACKUP_BYTES-1);
+ assert.equal(store.map.get(BACKUP_KEY),raw);
+});
+
+test('import preflight does not offer a write while the workspace is in blocked recovery', t => {
+ const store=storage(t,{[KEY]:'broken JSON'});
+ const current=loadWorkspace();
+ assert.equal(current.recovery.blocked,true);
+ assert.throws(()=>importBackup(current,workspace(),()=> 'fixture-new'),/先导出当前内容并恢复工作区/);
+ assert.deepEqual(store.writes,[]);
 });

@@ -225,6 +225,36 @@ export function createProjectFromConfig(config:ProjectConfig = {}):State {
  s.chapters=[1,2,3].map((n)=>{const c:Omit<Chapter,'revisions'>={id:`ch${n}`,title:config.chapters?.[n-1]?.title||`第${n}章 待创作`,text:config.chapters?.[n-1]?.text||`【创作规划，尚非生成正文】\n${premise}\n本章正文等待作者或已配置的模型提供。`,revision:1,syncedRevision:1,status:'PLANNED',syncStatus:'CLEAN'};return {...c,revisions:[revisionRecord(c,c.text,1)]};});return s;
 }
 
+// Keep the authoring UI within the current server index envelope. The request
+// byte and local storage limits are independent and may apply sooner.
+export const MAX_OUTLINED_CHAPTERS = 30;
+export function appendAuthorChapter(state:State,entry:{title:string;goal:string}):State {
+ if(state.mode!=='custom')fail('PROJECT_MODE','只能在自建故事里添加章节');
+ if(state.chapters.length>=MAX_OUTLINED_CHAPTERS)fail('CHAPTER_LIMIT','当前版本最多支持 30 章');
+ if(state.chapters.some(ch=>ch.status!=='ACCEPTED'||ch.syncStatus!=='CLEAN'))fail('PREVIOUS_CHAPTER','请先接受现有章节的正文并完成同步');
+ if(state.pendingPatches.length||state.drafts.some(d=>!['ACCEPTED','REJECTED'].includes(d.status)))fail('PENDING_DRAFT','请先处理待定候选和补丁');
+ const title=entry.title.trim(),goal=entry.goal.trim();
+ if(!title||title.length>80||!goal||goal.length>500)fail('CHAPTER_PLAN','请填写章节标题（最多 80 字符）和目标（最多 500 字符）');
+ const n=state.chapters.length+1;
+ const outline=state.config?.outline??[];
+ if(outline.length>=n)fail('CHAPTER_PLAN_EXISTS','已有尚未编入章节的大纲条目，未覆盖');
+ const ids=new Set([...state.chapters.map(ch=>ch.id),...outline.flatMap(p=>typeof p==='string'?[]:p.id?[p.id]:[])]);
+ let idNumber=n;
+ while(ids.has(`ch${idNumber}`))idNumber++;
+ if(!Number.isSafeInteger(state.version+1))fail('STATE_VERSION','故事版本无法继续递增');
+ const id=`ch${idNumber}`,text=`【创作规划，尚非生成正文】\n${goal}\n本章正文等待作者或已配置的模型提供。`;
+ const ch:Chapter={id,title:`第${n}章 ${title}`,text,revision:1,syncedRevision:1,status:'PLANNED',syncStatus:'CLEAN',revisions:[revisionRecord({id},text,1)]};
+ const next=copy(state);
+ // Legacy projects may have fewer outline entries than chapters. Fill only the
+ // missing slots to keep positional binding; do not rewrite any saved entry.
+ const previous=next.config?.outline??[];
+ const completed=next.chapters.map((existing,index)=>previous[index]??{id:existing.id,title:existing.title});
+ next.config={...next.config,outline:[...completed,{id,title,goal,number:n,status:'planned',provenance:'author-append'}]};
+ next.chapters.push(ch);
+ next.version++;
+ return next;
+}
+
 /** Call only for an explicit author classification, not provider-inferred instructions. */
 export function proposeCustomPatch(state:State,chapterId:string,instruction:AuthorInstruction):Patch {
  if(state.mode!=='custom')fail('PROJECT_MODE','作者分类接口仅用于自定义项目');
